@@ -15,6 +15,13 @@ const engine = process.argv[2] === 'webkit' ? pw.webkit : pw.chromium
   const errs = []
   page.on('pageerror', e => errs.push(e.message.slice(0, 120)))
 
+  // пресет языка: чистый контекст иначе останавливается на визарде
+  // «Выберите свой язык» — это не баг бута
+  await page.addInitScript(() => {
+    localStorage.setItem('language', 'ru')
+    localStorage.setItem('lampa-language', 'ru')
+  })
+
   await page.goto('https://lampa.0x3654.com?cb=' + Date.now(), { waitUntil: 'domcontentloaded', timeout: 60000 })
   await page.waitForTimeout(20000)
 

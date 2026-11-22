@@ -20,7 +20,7 @@ if old in s:
     assert s.count(old) == 1, "hasPremium: несколько вхождений"
     s = s.replace(old, "return 1;")
     patched.append("hasPremium → 1")
-elif "if (Storage.get('developer_nopremium', 'false')) return 0;      return 1;" in s:
+elif re.search(r"developer_nopremium', 'false'\)\)\s+return 0;\s+return 1;", s):
     patched.append("hasPremium уже применён")
 else:
     sys.exit("FAIL: hasPremium строка не найдена — апстрим изменил код")
