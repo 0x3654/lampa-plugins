@@ -1,0 +1,4 @@
+# Xcode: локальное состояние и сборка (build.sh кладёт сюда DerivedData)
+xcuserdata/
+build/
+.DS_Store

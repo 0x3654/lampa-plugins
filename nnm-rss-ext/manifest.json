@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "NNM RSS",
+  "version": "1.0.0",
+  "description": "Кнопка «В NNM RSS» в блоке торрента на страницах раздач NNM-Club: подписка с автообновлением (nnm.0x3654.com или свой инстанс nnm-rss)",
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://nnmclub.to/forum/viewtopic.php*",
+        "https://nnm-club.name/forum/viewtopic.php*",
+        "https://nnm-club.cc/forum/viewtopic.php*",
+        "https://nnm-club.su/forum/viewtopic.php*",
+        "https://nnm-club.me/forum/viewtopic.php*",
+        "https://nnm-club.tv/forum/viewtopic.php*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png",
+    "256": "icons/icon256.png",
+    "512": "icons/icon512.png"
+  }
+}

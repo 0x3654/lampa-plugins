@@ -21,7 +21,15 @@
 Суть:
 
 - тесты — только в контейнерах (`node:24-alpine` для смоуков,
-  `golang:1.27-alpine` для go test)
+  `golang:1.27-alpine` для go test; расширение `nnm-rss-ext` —
+  `mcr.microsoft.com/playwright:v1.49.0-jammy node dev/e2e-nnm-rss.js` на
+  снимке страницы NNM из `dev/fixtures/`, Chromium и WebKit, живой режим
+  `--live`)
+- Safari-расширение NNM RSS — по схеме SD Wide: `nnm-rss-ext/` (MV3) +
+  Xcode-проект `nnm-rss-ext-xcode/` (ссылается на исходники, синка нет);
+  сборка и установка — `nnm-rss-ext/build.sh --install` на хосте (xcodebuild
+  не вынести в контейнер); копия из `build/` снимается с регистрации — иначе
+  Safari показывает расширение дважды
 - tracker-top под тестом: `docker build -t tracker-top:dev tracker-top` +
   контейнер на :8355; серверные правки проверять curl'ом до лампы
   (`/top`, `/feed`, `/findbatch`, `/healthz`)
@@ -51,4 +59,12 @@
 - top.js: DOM-операции плашек — в try/catch; перерисовка листа фильтров —
   `setTimeout(…, 120)`; SettingsApi input обязан иметь `values: 'string'`,
   select — объект ключ→название, триггеры — строки `'true'/'false'`.
+- nnm-rss-ext/content.js (кнопка на сайте NNM): ссылку на тему слать
+  канонической `https://nnmclub.to/forum/viewtopic.php?t=…` — сервис
+  различает трекеры по хосту и посчитает зеркало другим сайтом; хранить
+  только токен (storage.local), пароль — нет; запросы — fetch из
+  контент-скрипта (CORS сервиса `*`): без фоновой страницы и host-разрешений;
+  кнопка и диалог — в shadow DOM (трекер стилизует `a`/`input`/`button`
+  глобально); в e2e сервер стаба подставляется всегда — иначе скрипт уйдёт
+  на боевой nnm.0x3654.com.
 - Новый сценарий поведения фиксируется в смоук-тесте сразу, а не «потом».

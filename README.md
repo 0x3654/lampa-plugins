@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-0x3654.svg)](LICENSE) [![Pages](https://img.shields.io/badge/install-GitHub%20Pages-222222.svg)](https://0x3654.github.io/lampa-plugins/) [![tracker-top](https://img.shields.io/badge/ghcr-tracker--top-2496ED.svg)](https://github.com/0x3654/lampa-plugins/pkgs/container/tracker-top) [![marks](https://img.shields.io/badge/ghcr-marks-2496ED.svg)](https://github.com/0x3654/lampa-plugins/pkgs/container/marks) [![Go](https://img.shields.io/badge/Go-1.27-00ADD8.svg)](https://go.dev)
 
-[Установка](#-установка) · [Top](#-top--адекватный-топ-вместо-ленты) · [Torrent Send](#-torrent-send--отправка-в-торрент-клиент) · [Plex Sync](#-plex-sync--статус-просмотра) · [marks](#-marks--база-отметок) · [t.js](#-tjs--бутстрап) · [tracker-top](#-tracker-top--сервер-топов) · [Планы](#-планы) · [Разработка](#-разработка) · [English](#english)
+[Установка](#-установка) · [Top](#-top--адекватный-топ-вместо-ленты) · [Torrent Send](#-torrent-send--отправка-в-торрент-клиент) · [NNM RSS](#-nnm-rss--расширение-для-сайта-nnm-club) · [Plex Sync](#-plex-sync--статус-просмотра) · [marks](#-marks--база-отметок) · [t.js](#-tjs--бутстрап) · [tracker-top](#-tracker-top--сервер-топов) · [Планы](#-планы) · [Разработка](#-разработка) · [English](#english)
 
 <img src="docs/header.webp" width="700" alt="Lampa Plugins comic">
 
@@ -138,6 +138,43 @@ Bundle id любого приложения: `osascript -e 'id of app "Имя"'`
 `Authorization: Bearer`; при 401 (смена пароля ротирует токен) — перелогин и
 один повтор.
 
+## 📡 NNM RSS — расширение для сайта NNM-Club
+
+Отдельное расширение браузера ([nnm-rss-ext/](nnm-rss-ext/)) для
+[nnmclub.to](https://nnmclub.to) и зеркал: в блоке торрента, под магнетом —
+**«В NNM RSS»**. Это подписка, а не разовое скачивание: тема уходит в ленту
+«авто» [nnm-rss](https://github.com/0x3654/nnm-rss), клиент (transmission-rss,
+NASctl) качает сам, а репак или новая версия раздачи — новый item в ленте.
+
+| Кнопка | Что делает |
+|---|---|
+| **+ В NNM RSS** | подписка на тему (`POST /api/subs`); первый клик открывает диалог входа — сервер, логин и пароль сервиса, не трекера |
+| **✓ В NNM RSS** | тема уже в подписках (проверяется по `/api/me` при открытии страницы); ведёт на сервис |
+
+- Хранится только токен, пароль — нет. При 401 (смена пароля ротирует токен)
+  диалог открывается снова, запрос повторяется один раз.
+- Настройки (сменить сервер или аккаунт) — ⌘/Shift-клик по кнопке.
+- Ссылка на тему уходит канонической (`nnmclub.to/forum/viewtopic.php?t=…`) с
+  любого зеркала — иначе сервис посчитает зеркало другим трекером.
+- Разовая раздача, добавленная из Lampa («Добавить в Plex»), узнаётся по
+  info-hash — кнопка сразу показывает «✓».
+- Кнопка и диалог живут в shadow DOM: глобальные стили трекера их не трогают.
+- Запросы — `fetch` из контент-скрипта (CORS сервиса открыт): ни фоновой
+  страницы, ни host-разрешений — в манифесте только `storage`.
+
+Safari — тем же путём, что расширение SD Wide для Jira: MV3-исходники +
+Xcode-проект ([nnm-rss-ext-xcode/](nnm-rss-ext-xcode/)), сборка в `NNM RSS.app`
+подписью Apple Development:
+
+```bash
+cd nnm-rss-ext && ./build.sh --install
+```
+
+Приложение кладётся в `~/Applications` и регистрирует расширение; дальше
+Safari → Настройки → Расширения → **NNM RSS** → разрешить `nnmclub.to`.
+Chrome, Edge и Firefox грузят ту же папку `nnm-rss-ext` как распакованное
+расширение. Подробности — в [nnm-rss-ext/README.md](nnm-rss-ext/README.md).
+
 ## 🎬 Plex Sync — статус просмотра
 
 Двусторонний статус просмотра с аккаунтом Plex (Настройки → Plex).
@@ -254,6 +291,8 @@ build → scratch; сломанный парсер валит сборку; non-
 docker run --rm -v "$PWD":/src -w /src node:24-alpine node smoke-top.js
 docker run --rm -v "$PWD":/src -w /src node:24-alpine node smoke-test.js
 docker run --rm -v "$PWD"/tracker-top:/src -w /src golang:1.27-alpine go test ./...
+# расширение NNM RSS (кнопка на сайте трекера): снимок страницы + стаб API, Chromium и WebKit
+docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.49.0-jammy node dev/e2e-nnm-rss.js
 ```
 
 ### Локальный контур
@@ -339,6 +378,13 @@ docker run -d --name trackertop-dev -p 8355:8355 -v trackertop-dev-cache:/data \
 - Headless-e2e: `mcr.microsoft.com/playwright:v1.49.0-jammy` (тег именно
   с `.0`), модуль playwright ставить в `/work` контейнера, скрипты монтировать
   в `/work`; контейнер ходит на мак как `host.docker.internal:8098`.
+- `dev/e2e-nnm-rss.js` — content-скрипт расширения `nnm-rss-ext` на живом
+  снимке страницы раздачи (`dev/fixtures/nnm-viewtopic.html`, windows-1251)
+  со стабом API и фейком API расширения (`browser.*` и `chrome.*`), движки
+  Chromium и WebKit: первый вход, 401, «уже в подписках», обрыв сети, страницы
+  без торрента. Живой прогон — настоящая страница NNM + свой инстанс nnm-rss
+  (перед http-инстансом поднимается https-фасад): `--live <тема> --server
+  <база> --login … --password … [--register]`.
 - Топ-URL NNM обязан быть с префиксом `/forum/`:
   `nnmclub.to/forum/tracker.php?o=10` (200; без `/forum/` — 404).
 
@@ -491,6 +537,47 @@ Authorization: JSON login → token (cached per server+login), then
 `Authorization: Bearer`; on 401 (a password change rotates the token) it
 re-logins and retries once.
 
+## 📡 NNM RSS — extension for the NNM-Club site
+
+A standalone browser extension ([nnm-rss-ext/](nnm-rss-ext/)) for
+[nnmclub.to](https://nnmclub.to) and its mirrors: inside the torrent block,
+under the magnet — **«В NNM RSS»**. It is a subscription, not a one-off
+download: the topic goes into the «auto» feed of
+[nnm-rss](https://github.com/0x3654/nnm-rss), the client (transmission-rss,
+NASctl) downloads it on its own, and a repack or a new version of the release
+shows up as a new feed item.
+
+| Button | What it does |
+|---|---|
+| **+ В NNM RSS** | subscribes to the topic (`POST /api/subs`); the first click opens a login dialog — server, login and password of the service, not of the tracker |
+| **✓ В NNM RSS** | the topic is already subscribed (checked against `/api/me` when the page opens); links to the service |
+
+- Only the token is stored, never the password. On 401 (a password change
+  rotates the token) the dialog opens again and the request is retried once.
+- Settings (switch the server or the account) — ⌘/Shift-click on the button.
+- The topic link is sent canonical (`nnmclub.to/forum/viewtopic.php?t=…`)
+  from any mirror — otherwise the service treats the mirror as another tracker.
+- A one-off release pushed from Lampa («Add to Plex») is recognised by its
+  info-hash — the button shows «✓» right away.
+- The button and the dialog live in shadow DOM: the tracker's global styles
+  do not reach them.
+- Requests are `fetch` calls from the content script (the service has open
+  CORS): no background page, no host permissions — the manifest asks only
+  for `storage`.
+
+Safari — the same route as the SD Wide extension for Jira: MV3 sources plus
+an Xcode project ([nnm-rss-ext-xcode/](nnm-rss-ext-xcode/)), built into
+`NNM RSS.app` with an Apple Development signature:
+
+```bash
+cd nnm-rss-ext && ./build.sh --install
+```
+
+The app lands in `~/Applications` and registers the extension; then Safari →
+Settings → Extensions → **NNM RSS** → allow on `nnmclub.to`. Chrome, Edge and
+Firefox load the same `nnm-rss-ext` folder as an unpacked extension. Details —
+[nnm-rss-ext/README.md](nnm-rss-ext/README.md) (Russian).
+
 ## 🎬 Plex Sync
 
 Two-way watch status with a Plex account (Settings → Plex). Linking is a
@@ -606,6 +693,8 @@ Tests run in containers (host stays clean):
 docker run --rm -v "$PWD":/src -w /src node:24-alpine node smoke-top.js
 docker run --rm -v "$PWD":/src -w /src node:24-alpine node smoke-test.js
 docker run --rm -v "$PWD"/tracker-top:/src -w /src golang:1.27-alpine go test ./...
+# NNM RSS extension (button on the tracker site): page snapshot + API stub, Chromium and WebKit
+docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.49.0-jammy node dev/e2e-nnm-rss.js
 ```
 
 ### Local loop
@@ -694,6 +783,14 @@ Notes:
   `.0`), the playwright module installed into `/work` of the container,
   scripts mounted at `/work`; the container reaches the Mac as
   `host.docker.internal:8098`.
+- `dev/e2e-nnm-rss.js` runs the `nnm-rss-ext` extension's content script
+  against a live snapshot of a release page
+  (`dev/fixtures/nnm-viewtopic.html`, windows-1251) with an API stub and a
+  fake extension API (`browser.*` and `chrome.*`), in Chromium and WebKit:
+  first login, 401, «already subscribed», network drop, pages without a
+  torrent block. Live mode — the real NNM page plus your own nnm-rss instance
+  (an https facade is raised in front of an http instance):
+  `--live <topic> --server <base> --login … --password … [--register]`.
 - The NNM top URL must carry the `/forum/` prefix:
   `nnmclub.to/forum/tracker.php?o=10` (200; without `/forum/` — 404).
 
