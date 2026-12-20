@@ -1791,9 +1791,24 @@
         // загрузке плагина — навигация готова сильно позже appready
         // (замер: replace срабатывает от ~12с после загрузки) — давим
         // секунду за секундой, пока экран главной действительно не сменится
+        // на свежих бандлах (3.5+) плагин грузится РАНЬШЕ построения главной:
+        // в момент первого тика active() пуста — прежний ранний return гасил
+        // цикл на первом же тике, и «Топ вместо главной» не срабатывал вовсе
+        // (замер по таймлайну: 0 вызовов replace за весь старт). Пустую
+        // active() пережидаем, дальше как раньше: на главной — replace,
+        // ушёл с неё (Топ встал, юзер навигировал) — стоп
         function topAsHome(attempt){
             if(String(Lampa.Storage.field('top_as_home')) !== 'true') return
-            if((Lampa.Activity.active() || {}).component !== 'main') return
+            if(attempt >= 40) return
+
+            var comp = (Lampa.Activity.active() || {}).component || ''
+
+            if(!comp){
+                setTimeout(function(){ topAsHome(attempt + 1) }, 1000)
+                return
+            }
+
+            if(comp !== 'main') return
 
             var homeVariant = VARIANTS[lastVariantIndex()]
 
@@ -1810,7 +1825,7 @@
             }
             catch(e){}
 
-            if(attempt < 40) setTimeout(function(){ topAsHome(attempt + 1) }, 1000)
+            setTimeout(function(){ topAsHome(attempt + 1) }, 1000)
         }
 
         if(window.appready) topAsHome(0)

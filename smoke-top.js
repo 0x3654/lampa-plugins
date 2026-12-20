@@ -564,7 +564,54 @@ console.log('✓ «скрыть просмотренные»: 4 источник
     assert.strictEqual(calls2.replace.length, 1)
     assert.strictEqual(calls2.replace[0].top_method, 'trending/tv/week')
 }
-console.log('✓ «Топ» вместо главной: replace последнего варианта')
+
+// --- 8b. бандл 3.5+: плагин грузится РАНЬШЕ построения главной — active()
+// пуста первые тики. Прежний ранний return гасил цикл на первом тике (0
+// вызовов replace за весь старт). Цикл обязан пережидать пустую active(),
+// заменить главную, когда она появится, и остановиться после замены
+{
+    const calls2 = { replace: [] }
+    const timers = []
+    const active = [{}, {}, {}, { component: 'main' }, { component: 'top_screen' }]
+    let asked = 0
+    const sb = { console, navigator: {}, document: { createElement: () => ({}) },
+                setTimeout(fn){ timers.push(fn) }, setInterval(){}, window: null }
+    sb.window = sb
+    sb.appready = true
+    sb.Lampa = {
+        Lang: { add(){}, translate: (k) => k },
+        Noty: { show(){} },
+        Listener: { follow(){} },
+        Component: { add(){}, get(){ return null } },
+        Menu: { addButton(){} },
+        SettingsApi: { addComponent(){}, addParam(){} },
+        Player: { listener: { follow(){} } },
+        Reguest: function(){ this.timeout = () => {}; this.silent = () => {} },
+        Storage: {
+            field(name){ return name === 'top_as_home' ? 'true' : undefined },
+            get(key, def){ return key === 'top_last_variant' ? '3' : def },
+            set(){}
+        },
+        Activity: {
+            push(){},
+            replace(a){ calls2.replace.push(a) },
+            active(){ return active[Math.min(asked++, active.length - 1)] }
+        }
+    }
+    vm.createContext(sb)
+    vm.runInContext(source, sb)
+    assert.strictEqual(calls2.replace.length, 0, 'главной ещё нет — replace не зовём')
+    assert.ok(timers.length > 0, 'цикл не погашен: ждёт построения главной')
+
+    // прокрутить таймеры плагина: очередь конечна — цикл обязан остановиться
+    let guard = 0
+    while(timers.length && guard++ < 50) timers.shift()()
+
+    assert.strictEqual(calls2.replace.length, 1, 'главная появилась — заменили ровно раз')
+    assert.strictEqual(calls2.replace[0].top_method, 'trending/tv/week')
+    assert.strictEqual(timers.length, 0, 'после замены цикл остановился')
+}
+console.log('✓ «Топ» вместо главной: плагин грузится раньше главной — цикл пережидает и заменяет')
 
 // --- 9. без адреса сервера → подсказка + настройки
 state.fields.top_server_url = ''
@@ -624,6 +671,9 @@ state.tmdbResponse = { results: [
     { id: 111222, name: 'Чужой сериал', first_air_date: '2019-01-01', popularity: 90 },
     { id: 333, name: 'Ронин', first_air_date: '1998-09-19', popularity: 99 } // фильм — не должен сматчиться
 ] }
+// «Только с раздачами» действует и на Seasonvar (батч под общие фильтры):
+// фикстура секции 7 (found:[false]) здесь неприменима — у Мобленда раздача есть
+state.findBatchJson = { found: [true], quality: ['1080'] }
 let svComp = new calls.components['top_seasonvar']({ page: 1, sv_tab: 'pop' })
 {
     const before = calls.tmdb.length
@@ -642,6 +692,24 @@ assert.ok(calls.urls.some(u => u.includes('/seasonvar/home?mode=pop')), 'зап�
     assert.ok(map['247718'] && map['247718'].sid === 49673, 'карта tmdb→seasonvar запомнена для скроббла')
 }
 console.log('✓ Seasonvar: блок главной, матчинг TMDB, карта скроббла')
+
+// 10b2. «Только с раздачами» (вкл): айтем без раздачи под фильтры на Seasonvar
+// не показывается — репорт «Яга висела при полном отсутствии раздач»
+state.svHome = [
+    { id: 111, path: '/serial-111-No-Release.html', ru: 'Без раздачи', orig: 'No Release', year: 2026, season: 1 }
+]
+state.tmdbResponse = { results: [
+    { id: 555001, name: 'Без раздачи', original_name: 'No Release', first_air_date: '2026-01-01', popularity: 50 }
+] }
+state.findBatchJson = { found: [false], quality: [''] }
+{
+    const svComp2 = new calls.components['top_seasonvar']({ page: 1, sv_tab: 'pop' })
+    svComp2.create()
+    assert.ok(calls.findBatches && calls.findBatches.some(u => u.includes('No%20Release')), 'айтем проверен батчем')
+    assert.strictEqual(svComp2.emptied, true, 'без раздачи — карточка скрыта, экран пуст')
+}
+state.findBatchJson = { found: [true], quality: ['1080'] } // дальше раздачи есть
+console.log('✓ Seasonvar: «Только с раздачами» — айтем без раздачи скрыт')
 
 // 10c. «Отслеживаемые»: сессия из Storage, прогресс «1/8», ✓ за целиком просмотренный
 state.storage.seasonvar_sk = 'TESTSK'
