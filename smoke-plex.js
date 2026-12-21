@@ -535,7 +535,39 @@ const marksTest = (async () => {
     const sent2 = JSON.parse(posts2[posts2.length - 1].body)
     assert.ok(sent2[0].deleted === true && sent2[0].card_id === 'movie:969681', 'снятие отметки — tombstone')
 
-    console.log('✓ marks: ручная отметка → POST movie:<id>, снятие → tombstone (дебаунс одной пачкой)')
+    // --- 12b. вливание базы не эхом: apply добавляет/снимает через ОБЁРНУТЫЕ
+    // add/remove — пуш из-под apply гасится, иначе каждый pull на чистом
+    // устройстве (или после затирания списков облачной сверкой) отсылал бы всю
+    // базу обратно: мегабайты POST и обновлённый updated у всех отметок (LWW)
+    state.favLists = { book: [{ id: 333, title: 'C', release_date: '2026-01-01' }] } // локальная, в базе — tombstone
+    route((url, method) => url.includes('marks') && method === 'GET', { status: 200, json: [
+        { list: 'viewed',  card_id: 'movie:111', updated: 1, card: { id: 111, title: 'A', release_date: '2026-01-01' } },
+        { list: 'history', card_id: 'movie:222', updated: 2, card: { id: 222, title: 'B', release_date: '2026-01-01' } },
+        { list: 'book',    card_id: 'movie:333', updated: 3, deleted: true, card: { id: 333, title: 'C', release_date: '2026-01-01' } }
+    ] })
+    const postsBefore = calls.xhr.filter(x => (x.url || '').includes('marks') && x.method === 'POST').length
+    const wait = (ms) => new Promise(r => setTimeout(r, ms))
+    const postsSince = () => calls.xhr.filter(x => (x.url || '').includes('marks') && x.method === 'POST').slice(postsBefore)
+    const postedIds = () => postsSince().flatMap(p => JSON.parse(p.body).map(m => m.card_id))
+    Object.values(state.intervals).forEach(fn => fn()) // вотчдог-пул = тот же marksPull
+    assert.ok(state.favLists.viewed.some(c => c.id === 111) && state.favLists.history.some(c => c.id === 222), 'недостающие из базы влиты локально')
+    assert.ok(!state.favLists.book.some(c => c.id === 333), 'tombstone из базы снял локальную отметку')
+    await wait(3600) // время у эха (дебаунс 3с)
+    const echoed = postedIds().filter(id => id === 'movie:111' || id === 'movie:222' || id === 'movie:333')
+    assert.strictEqual(echoed.length, 0, `вливание базы не эхом: влитые отметки не улетели обратно (${echoed.join(',')})`)
+
+    // метка снята: ручная отметка после вливания снова уходит в базу.
+    // Ждём опросом: стартовый pull плагина (setTimeout 12с, настоящий) может
+    // попасть в это окно и перезапустить дебаунс — это не ошибка
+    sandbox.Lampa.Favorite.add('viewed', { id: 444, title: 'D', release_date: '2026-01-01' })
+    let pushed444 = false
+    for(let i = 0; i < 24 && !pushed444; i++){
+        await wait(500)
+        pushed444 = postsSince().some(p => JSON.parse(p.body).some(m => m.card_id === 'movie:444' && !m.deleted))
+    }
+    assert.ok(pushed444, 'ручная отметка после вливания пушится как раньше')
+
+    console.log('✓ marks: ручная отметка → POST movie:<id>, снятие → tombstone (дебаунс одной пачкой); вливание базы — без эха')
 })()
 
 marksTest.then(() => {

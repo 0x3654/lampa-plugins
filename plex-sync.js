@@ -1054,7 +1054,9 @@
                         if(was) permit.sync = true
                     }
 
-                    marksPush(where, card, false)
+                    // вливание базы (marksApply) идёт через эту же обёртку:
+                    // отметка уже в базе, пушить её обратно не нужно
+                    if(!marksApplying) marksPush(where, card, false)
 
                     return res
                 }
@@ -1076,6 +1078,11 @@
         var MARKS_LISTS = ['viewed', 'history', 'look', 'scheduled', 'continued', 'thrown', 'book', 'like', 'wath']
         var marksQueue  = {}
         var marksTimer  = null
+        // под вливанием базы обёртки add/remove не пушат: иначе каждый pull
+        // на чистом устройстве (или после затирания списков облачной сверкой)
+        // отсылал бы всю базу обратно — мегабайты POST раз в 5 минут и
+        // обновлённый updated у всех отметок (LWW на сервере теряет смысл)
+        var marksApplying = false
 
         function marksUrl(){
             try{
@@ -1191,29 +1198,36 @@
 
             var changed = 0
 
-            ;(marks || []).forEach(function(m){
-                if(!m || MARKS_LISTS.indexOf(m.list) === -1) return
+            marksApplying = true
 
-                var id   = parseInt(String(m.card_id || '').split(':')[1], 10)
-                var card = m.card && typeof m.card === 'object' ? m.card : { id: id }
+            try{
+                ;(marks || []).forEach(function(m){
+                    if(!m || MARKS_LISTS.indexOf(m.list) === -1) return
 
-                if(!id || isNaN(id)) return
+                    var id   = parseInt(String(m.card_id || '').split(':')[1], 10)
+                    var card = m.card && typeof m.card === 'object' ? m.card : { id: id }
 
-                // сериалы отличаем по name — ключ базы «tv:»/«movie:»
-                if(String(m.card_id).indexOf('tv:') === 0 && !card.name && card.title){
-                    card.name = card.title
-                    delete card.title
-                }
+                    if(!id || isNaN(id)) return
 
-                if(m.deleted){
-                    if(have[m.list][id]){
-                        try{ Lampa.Favorite.remove(m.list, { id: id }) ; changed++ }catch(e){}
+                    // сериалы отличаем по name — ключ базы «tv:»/«movie:»
+                    if(String(m.card_id).indexOf('tv:') === 0 && !card.name && card.title){
+                        card.name = card.title
+                        delete card.title
                     }
-                }
-                else if(!have[m.list][id]){
-                    try{ Lampa.Favorite.add(m.list, card) ; changed++ }catch(e){}
-                }
-            })
+
+                    if(m.deleted){
+                        if(have[m.list][id]){
+                            try{ Lampa.Favorite.remove(m.list, { id: id }) ; changed++ }catch(e){}
+                        }
+                    }
+                    else if(!have[m.list][id]){
+                        try{ Lampa.Favorite.add(m.list, card) ; changed++ }catch(e){}
+                    }
+                })
+            }
+            finally{
+                marksApplying = false
+            }
 
             if(changed) refreshTopScreens()
         }
@@ -1254,7 +1268,7 @@
                 if(orig.__marksRemove) return
 
                 var wrap = function(where, card){
-                    marksPush(where, card, true)
+                    if(!marksApplying) marksPush(where, card, true)
 
                     return orig.apply(Lampa.Favorite, arguments)
                 }
