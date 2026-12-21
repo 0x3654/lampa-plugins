@@ -8,6 +8,7 @@ const source = fs.readFileSync(__dirname + '/plex-sync.js', 'utf8')
 
 const calls = { xhr: [], noty: [], params: [], timelineUpdates: [], favoriteAdds: [], favoriteRemoves: [], modal: [], plugins: [] }
 const listeners = {}
+const favListeners = {} // шина Favorite: add/added/remove
 const state = {
     storage: {}, fields: {}, favLists: {},
     xhrRoutes: [],   // [{match(url, method), reply: {status, json}}]
@@ -124,7 +125,10 @@ sandbox.Lampa = {
             ((state.favLists[type] || []).some(c => c.id === card.id)) ? this.remove(type, card) : this.add(type, card)
         },
         get(q){ return state.favLists[q.type] || [] },
-        clear(type){ state.favLists[type] = [] }
+        clear(type){ state.favLists[type] = [] },
+        // шина Favorite бандла: add/added/remove по спискам (ServiceWatched,
+        // наш скроббл ручных отметок)
+        listener: { follow(types, fn){ types.split(',').forEach(t => { (favListeners[t] = favListeners[t] || []).push(fn) }) } }
     },
     Api: { sources: { tmdb: { get(method, params, ok, fail){ ok(state.tmdb[method]) } } } }
 }
@@ -136,6 +140,7 @@ vm.createContext(sandbox)
 vm.runInContext(source, sandbox)
 
 const fire = (type, e) => (listeners[type] || []).forEach(fn => fn(e))
+const fireFav = (type, e) => (favListeners[type] || []).forEach(fn => fn(e))
 const param = (name) => calls.params.find(p => p.param.name === name)
 
 // --- 1. регистрация: раздел Plex, параметры, input с маркером values:'string'
@@ -658,6 +663,39 @@ const marksTest = (async () => {
     state.storage.plex_account = 'acct-1234'
     state.xhrRoutes.length = 0
     console.log('✓ marks: миграция на базу-на-аккаунт — история/статусы пересобираются из Plex один раз, book/like не тронуты')
+
+    // --- 12e. ручная отметка «Просмотрено» в карточке → Plex без плеера:
+    // add/added → scrobble, remove → unscrobble (фильм tmdb 100 → ratingKey 777
+    // из индекса библиотеки); дубль add подряд не шлём; history — не viewed;
+    // тумблер «Отмечать просмотр в Plex» выключен — молчит
+    state.fields.plex_scrobble = 'true'
+    state.xhrRoutes.length = 0
+    route((url) => url.includes('/:/scrobble'), { status: 200, json: {} })
+    route((url) => url.includes('/:/unscrobble'), { status: 200, json: {} })
+    // индекс библиотеки мог не закэшироваться — секции доступны
+    route((url) => url.includes('/library/sections?'), { status: 200, json: { MediaContainer: { Directory: [{ key: 1, type: 'movie', title: 'Кино' }, { key: 2, type: 'show', title: 'Сериалы' }] } } })
+    route((url) => url.includes('/library/sections/1/all'), { status: 200, json: { MediaContainer: { totalSize: 1, Metadata: [
+        { ratingKey: 777, title: 'Холоп', Guid: [{ id: 'tmdb://100' }] }
+    ] } } })
+    route((url) => url.includes('/library/sections/2/all'), { status: 200, json: { MediaContainer: { totalSize: 0, Metadata: [] } } })
+    const cnt = (p) => calls.xhr.filter(x => x.url.includes(p)).length
+    const last = (p) => calls.xhr.filter(x => x.url.includes(p)).pop()
+    const sc0 = cnt('/:/scrobble'), un0 = cnt('/:/unscrobble')
+    const kholop = { id: 100, title: 'Холоп', release_date: '2026-01-01' }
+    fireFav('add', { where: 'viewed', card: kholop })
+    assert.ok(cnt('/:/scrobble') === sc0 + 1 && last('/:/scrobble').url.includes('key=777'), 'ручное «Просмотрено» → scrobble по ratingKey из индекса')
+    fireFav('added', { where: 'viewed', card: kholop })
+    assert.strictEqual(cnt('/:/scrobble'), sc0 + 1, 'дубль add/added подряд не шлётся дважды')
+    fireFav('remove', { where: 'viewed', card: kholop })
+    assert.ok(cnt('/:/unscrobble') === un0 + 1 && last('/:/unscrobble').url.includes('key=777'), 'сняли «Просмотрено» → unscrobble')
+    fireFav('add', { where: 'history', card: kholop })
+    assert.strictEqual(cnt('/:/scrobble'), sc0 + 1, 'history — не viewed, Plex не трогаем')
+    state.fields.plex_scrobble = 'false'
+    fireFav('remove', { where: 'viewed', card: kholop })
+    assert.strictEqual(cnt('/:/unscrobble'), un0 + 1, 'тумблер выключен — молчит')
+    state.fields.plex_scrobble = 'true'
+    state.xhrRoutes.length = 0
+    console.log('✓ ручная отметка «Просмотрено» → Plex: add/added → scrobble, remove → unscrobble; дубль и выключенный тумблер — молча')
 
     console.log('✓ marks: база — на аккаунт Plex (/m/<secret>/<ключ>/): без ключа молчит, ключ = uuid/id из /user, подтягивается сам')
     console.log('✓ marks: ручная отметка → POST movie:<id>, снятие → tombstone (дебаунс одной пачкой); вливание базы — без эха')

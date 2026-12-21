@@ -6,7 +6,8 @@
       • Привязка аккаунта кодом с plex.tv/link (OAuth PIN); сервер аккаунта
         определяется сам (или адрес вручную — LAN/tsdproxy)
       • Lampa → Plex: досмотрели — отметилось на сервере (scrobble), частичный
-        просмотр — позиция (progress), сняли отметку — unscrobble
+        просмотр — позиция (progress), сняли отметку — unscrobble; ручное
+        «Просмотрено» в карточке — тоже (фильм, эпизод, сериал целиком)
       • Plex → Lampa: «Синхронизировать» переносит просмотренное и позиции
         в таймлайн Lampa (прогресс на карточках) и в «Историю просмотров»
 
@@ -586,6 +587,98 @@
                 ;(cb || function(){})()
             })
         }
+
+        //---------- ручные отметки → Plex: «Просмотрено» в карточке без плеера
+        // События Favorite по viewed: add/added — scrobble, remove — unscrobble.
+        // Фильм — по ratingKey из индекса библиотеки, эпизод — по сезону/номеру,
+        // карточка сериала целиком — все серии (allLeaves). Не наше: импорт
+        // (importing), вливание базы (marksApplying) и миграционный снос
+        // (marksWiping) — там remove идёт пачкой, Plex трогать нельзя.
+        // Операции по карточке идут по очереди: быстрое «поставил-снял» не
+        // должно прибывать в Plex вразнобой
+        var viewedQueues = {}
+        var seenViewed  = {}
+
+        function scrobbleKeys(card, cb){
+            var tmdb = parseInt(card.id, 10)
+
+            if(card.season_number != null && card.episode_number != null){
+                var show = parseInt(card.show_id, 10) || tmdb
+
+                findEpisode(show, parseInt(card.season_number, 10), parseInt(card.episode_number, 10), function(rk){
+                    cb(rk ? [rk] : [])
+                })
+
+                return
+            }
+
+            if(card.name){ // сериал целиком
+                findByGuid('show', tmdb, function(showRk){
+                    if(!showRk) return cb([])
+
+                    pms('GET', '/library/metadata/' + showRk + '/allLeaves', { includeGuids: 1 }, function(json){
+                        cb(((((json || {}).MediaContainer || {}).Metadata) || []).map(function(m){ return m.ratingKey }))
+                    }, function(){ cb([]) })
+                })
+
+                return
+            }
+
+            findByGuid('movie', tmdb, function(rk){
+                cb(rk ? [rk] : [])
+            })
+        }
+
+        function enqueueViewed(key, op){
+            var q = viewedQueues[key] = viewedQueues[key] || []
+
+            q.push(op)
+
+            if(q.length > 1) return
+
+            ;(function run(){
+                if(!q.length){
+                    delete viewedQueues[key]
+                    return
+                }
+
+                q[0](function(){
+                    q.shift()
+                    run()
+                })
+            })()
+        }
+
+        function onFavoriteViewed(mark, e){
+            if(importing || marksApplying || marksWiping) return
+            if(!e || e.where !== 'viewed' || !e.card || e.card.id == null) return
+            if(!token() || field('plex_scrobble') !== 'true') return
+
+            var card = e.card
+            var key  = (card.name ? 'tv:' : 'movie:') + card.id + ':' + (card.season_number != null ? card.season_number + 'x' + card.episode_number : '')
+
+            // add и added дублируют друг друга под аккаунт-синком (обёртка
+            // add зовёт оригинал дважды) — одну карточку подряд не шлём дважды
+            if(mark && seenViewed[key] && Date.now() - seenViewed[key] < 5000) return
+            seenViewed[key] = Date.now()
+
+            enqueueViewed(key, function(next){
+                scrobbleKeys(card, function(keys){
+                    if(!keys.length) return next() // нет в библиотеке Plex — молча
+
+                    mapLimit(keys, 2, function(rk, done){
+                        pms('POST', mark ? '/:/scrobble' : '/:/unscrobble', { key: rk, identifier: 'com.plexapp.plugins.library' }, done, done)
+                    }, next)
+                })
+            })
+        }
+
+        try{
+            Lampa.Favorite.listener.follow('add',    function(e){ onFavoriteViewed(true,  e) })
+            Lampa.Favorite.listener.follow('added',  function(e){ onFavoriteViewed(true,  e) })
+            Lampa.Favorite.listener.follow('remove', function(e){ onFavoriteViewed(false, e) })
+        }
+        catch(e){}
 
         //---------- импорт: Plex → Lampa
 
@@ -1349,7 +1442,8 @@
         // уже без сноса). Закладки и лайки (book, like) в Plex нет — восстановить
         // нечем, их не трогаем. Пока идёт чужой импорт (привязка кодом) —
         // ждём: сносить списки под ногами импорта нельзя
-        var MARKS_WIPE = ['history', 'viewed', 'look', 'scheduled', 'continued', 'thrown', 'wath']
+        var MARKS_WIPE  = ['history', 'viewed', 'look', 'scheduled', 'continued', 'thrown', 'wath']
+        var marksWiping = false // идёт снос списков: remove-события не для Plex
 
         function marksRebuildFromAccount(){
             var key = accountKey()
@@ -1363,9 +1457,16 @@
 
             try{
                 if(String(Lampa.Storage.get('plex_marks_reset', '')) !== key){
-                    MARKS_WIPE.forEach(function(list){
-                        try{ Lampa.Favorite.clear(list) }catch(e){}
-                    })
+                    marksWiping = true
+
+                    try{
+                        MARKS_WIPE.forEach(function(list){
+                            try{ Lampa.Favorite.clear(list) }catch(e){}
+                        })
+                    }
+                    finally{
+                        marksWiping = false
+                    }
 
                     Lampa.Storage.set('plex_marks_reset', key)
 

@@ -184,7 +184,7 @@ Chrome, Edge и Firefox грузят ту же папку `nnm-rss-ext` как �
 
 | Направление | Что происходит |
 |---|---|
-| Lampa → Plex | досмотрели (≥ 90%) — scrobble на сервере; частичный просмотр — позиция; сняли отметку — unscrobble |
+| Lampa → Plex | досмотрели (≥ 90%) — scrobble на сервере; частичный просмотр — позиция; сняли отметку — unscrobble; ручное «Просмотрено» в карточке — scrobble/unscrobble без плеера (фильм, эпизод, сериал целиком — по индексу библиотеки) |
 | Plex → Lampa | «Синхронизировать» переносит просмотренное и позиции в таймлайн Lampa (прогресс на карточках), «Историю просмотров» и отметки «Просмотрено» (скрытие лент читает отметки и не зависит от истории; заодно плагин поднимает сам лимит истории лампы со 100 до 5000) |
 
 Матчинг точный, по TMDB-гуидам (`tmdb://id` — их несут агенты Plex
@@ -594,7 +594,7 @@ until an account is linked.
 
 | Direction | What happens |
 |---|---|
-| Lampa → Plex | finished (≥ 90%) — scrobble on the server; partial — playback position; unmarked — unscrobble |
+| Lampa → Plex | finished (≥ 90%) — scrobble on the server; partial — playback position; unmarked — unscrobble; a manual «viewed» on a card — scrobble/unscrobble without the player (movie, episode, a whole show — via the library index) |
 | Plex → Lampa | «Sync now» pulls watched items and positions into the Lampa timeline (progress on cards), «Viewing history» and the «Viewed» marks (hiding feeds reads the marks and doesn't depend on history; the plugin also lifts lampa's own history cap of 100 to 5000) |
 
 Matching is exact, by TMDB guids (`tmdb://id` — the Plex Movie/Series
