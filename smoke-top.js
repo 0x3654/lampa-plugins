@@ -637,7 +637,14 @@ comp = new calls.components['top_trackers']({ page: 1 })
 comp.create()
 assert.ok(calls.noty.some(n => n.text === 'top_need_server'))
 assert.strictEqual(calls.settings[0], 'top')
-console.log('✓ без адреса сервера: подсказка и экран настроек')
+// бандл 3.5+ на пустое поле отдаёт строку 'undefined' (дефолт
+// незарегистрированного ключа) — это тоже «адреса нет», а не хост undefined
+state.fields.top_server_url = 'undefined'
+comp = new calls.components['top_trackers']({ page: 1 })
+comp.create()
+assert.ok(!calls.urls.some(u => /^https?:\/\/undefined/.test(u)), 'на хост undefined не ходим')
+assert.ok(calls.noty.filter(n => n.text === 'top_need_server').length >= 2, 'подсказка и для строки undefined')
+console.log('✓ без адреса сервера: подсказка и экран настроек (пусто и undefined)')
 
 // --- 10. Seasonvar: блоки главной, отслеживаемые, ручные отметки, авто-скроббл
 state.fields.top_server_url = 'http://localhost:8098/topapi'

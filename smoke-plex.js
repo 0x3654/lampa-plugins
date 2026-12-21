@@ -516,6 +516,15 @@ const marksTest = (async () => {
     assert.ok(calls.xhr.filter(x => (x.url || '').includes('marks')).length === 0,
         'без marks_url база молчит')
 
+    // бандл 3.5+ на пустое поле отдаёт строку 'undefined' — база всё равно
+    // выключена: отметка не уходит ни на какой адрес
+    state.fields.marks_url = 'undefined'
+    sandbox.Lampa.Favorite.toggle('viewed', { id: 111222, title: 'Призрак', release_date: '2026-01-01' })
+    await new Promise(r => setTimeout(r, 3600))
+    assert.ok(calls.xhr.filter(x => (x.url || '').includes('marks')).length === 0,
+        "строка 'undefined' в marks_url — база молчит, а не POST на относительный undefined")
+    state.fields.marks_url = undefined
+
     state.fields.marks_url = 'https://marks.0x3654.com/m/secret/'
 
     // ручная отметка через toggle (путь контекстного меню)

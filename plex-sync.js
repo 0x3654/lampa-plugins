@@ -1087,8 +1087,14 @@
         function marksUrl(){
             try{
                 // лампа хранит простые строки сырыми (JSON-парсит только [
-                // и {) — на всякий случай срезаем возможные кавычки
-                return String(Lampa.Storage.field('marks_url') || '').trim().replace(/^\"+|\"+$/g, '')
+                // и {) — на всякий случай срезаем возможные кавычки.
+                // Бандл 3.5+ на ПУСТОЕ значение field() отдаёт строку
+                // 'undefined' (дефолт незарегистрированного ключа:
+                // defaults[name] + '') — это «база выключена», а не адрес;
+                // пропущенный гейт гнал бы пуш на относительный undefined
+                var url = String(Lampa.Storage.field('marks_url') || '').trim().replace(/^\"+|\"+$/g, '')
+
+                return /^(undefined|null)$/i.test(url) ? '' : url
             }catch(e){ return '' }
         }
 

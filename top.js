@@ -609,7 +609,11 @@
         //---------- экран «Топ трекеров»
 
         function serverUrl(){
-            var url = (Lampa.Storage.field('top_server_url') || '').trim()
+            var url = String(Lampa.Storage.field('top_server_url') || '').trim()
+
+            // бандл 3.5+ на пустое значение field() отдаёт строку 'undefined'
+            // (дефолт незарегистрированного ключа) — это «адреса нет»
+            if(/^(undefined|null)$/i.test(url)) url = ''
 
             // дев-контур: адрес с origin этой страницы (бутстрап TJS_DEV
             // выводит его из адреса страницы) доверяем как есть — лампу
