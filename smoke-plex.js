@@ -123,7 +123,8 @@ sandbox.Lampa = {
         toggle(type, card){
             ((state.favLists[type] || []).some(c => c.id === card.id)) ? this.remove(type, card) : this.add(type, card)
         },
-        get(q){ return state.favLists[q.type] || [] }
+        get(q){ return state.favLists[q.type] || [] },
+        clear(type){ state.favLists[type] = [] }
     },
     Api: { sources: { tmdb: { get(method, params, ok, fail){ ok(state.tmdb[method]) } } } }
 }
@@ -618,6 +619,45 @@ const marksTest = (async () => {
     assert.strictEqual(state.storage.plex_account, 'vasyap', 'без uuid и id — username без точек')
     state.storage.plex_account = 'acct-1234'
     state.xhrRoutes.length = 0
+
+    // --- 12d. миграция на базу-на-аккаунт: один раз на аккаунт локальные
+    // история/статусы (смесь из прежней общей базы) сносятся и пересобираются
+    // из Plex; book/like в Plex нет — не трогаем; повторно не сносим; провал
+    // импорта (сервер недоступен) повторится на следующем старте без сноса
+    state.favLists = {
+        history: [{ id: 1 }, { id: 2 }],
+        viewed:  [{ id: 3 }],
+        wath:    [{ id: 6 }],
+        book:    [{ id: 4 }],
+        like:    [{ id: 5 }]
+    }
+    delete state.storage.plex_marks_reset
+    delete state.storage.plex_marks_rebuild
+    state.xhrRoutes.length = 0
+    route((url) => url.includes('/api/v2/user') && !url.includes('/pins'), { status: 200, json: { uuid: 'acct-1234' } })
+    const postsBeforeRebuild = calls.xhr.filter(x => (x.url || '').includes('marks') && x.method === 'POST').length
+    delete state.storage.plex_account
+    Object.values(state.intervals).forEach(fn => fn()) // pull без ключа → /user → ключ → пересборка
+    assert.strictEqual(state.storage.plex_account, 'acct-1234', 'ключ восстановлен')
+    assert.strictEqual(state.storage.plex_marks_reset, 'acct-1234', 'метка сноса = ключ аккаунта')
+    assert.ok(state.favLists.history.length === 0 && state.favLists.viewed.length === 0 && state.favLists.wath.length === 0, 'история и статусы снесены')
+    assert.ok(state.favLists.book.length === 1 && state.favLists.like.length === 1, 'закладки и лайки не тронуты (в Plex их нет)')
+    // в песочнице импорт завершается без ошибки (сервер из прежних кейсов) — метка ставится;
+    // в живой лампе провал сервера метку не ставит и повторится на следующем старте
+    assert.strictEqual(state.storage.plex_marks_rebuild, 'acct-1234', 'метка пересборки после импорта')
+    assert.ok(!calls.xhr.filter(x => (x.url || '').includes('marks') && x.method === 'POST').slice(postsBeforeRebuild).some(x => JSON.parse(x.body || '[]').some(m => m.deleted)), 'снос не уходит tombstone в базу')
+
+    // второй старт: сноса нет, отметки сделанные после сноса живут; импорт повторяется
+    state.favLists.history = [{ id: 9 }]
+    state.xhrRoutes.length = 0
+    route((url) => url.includes('/api/v2/user') && !url.includes('/pins'), { status: 200, json: { uuid: 'acct-1234' } })
+    delete state.storage.plex_account
+    Object.values(state.intervals).forEach(fn => fn())
+    assert.deepStrictEqual(state.favLists.history.map(c => c.id), [9], 'повторного сноса нет')
+
+    state.storage.plex_account = 'acct-1234'
+    state.xhrRoutes.length = 0
+    console.log('✓ marks: миграция на базу-на-аккаунт — история/статусы пересобираются из Plex один раз, book/like не тронуты')
 
     console.log('✓ marks: база — на аккаунт Plex (/m/<secret>/<ключ>/): без ключа молчит, ключ = uuid/id из /user, подтягивается сам')
     console.log('✓ marks: ручная отметка → POST movie:<id>, снятие → tombstone (дебаунс одной пачкой); вливание базы — без эха')

@@ -983,6 +983,7 @@
                             accountInfo(function(username){
                                 Lampa.Storage.set('plex_user', username || '')
                                 Lampa.Noty.show(T('linked') + (username ? ': ' + username : ''), { time: 5000 })
+                                marksRebuildFromAccount() // база на аккаунт: при необходимости пересобрать из Plex
                             })
 
                             // привязали — сразу тянем статусы (сценарий «привязал и получил»)
@@ -1185,7 +1186,7 @@
                 // база задана, аккаунт ещё не известен (привязка без сети,
                 // ручной токен, старая версия не сохранила ключ): спросим
                 // /user один раз за pull — следующий тик синканётся
-                if(marksBase() && token() && !accountKey()) accountInfo(function(){})
+                if(marksBase() && token() && !accountKey()) accountInfo(function(){ marksRebuildFromAccount() })
 
                 return
             }
@@ -1337,6 +1338,52 @@
         setInterval(function(){
             if(!importing) marksPull()
         }, 5 * 60 * 1000)
+
+        //---------- миграция на базу-на-аккаунт: пересборка из Plex
+        // До 21.12.2026 база была общей на всех, кто грузит публичный t.js, и
+        // в локальных списках устройства лежит смесь — с чужими отметками.
+        // Решение владельца: чужое не нужно, база — только из аккаунта. Один
+        // раз на аккаунт: историю и статусы сносим (метка plex_marks_reset =
+        // ключ аккаунта) и пересобираем Plex-импортом (метка plex_marks_rebuild
+        // — только при удачном импорте; провал повторится на следующем старте,
+        // уже без сноса). Закладки и лайки (book, like) в Plex нет — восстановить
+        // нечем, их не трогаем. Пока идёт чужой импорт (привязка кодом) —
+        // ждём: сносить списки под ногами импорта нельзя
+        var MARKS_WIPE = ['history', 'viewed', 'look', 'scheduled', 'continued', 'thrown', 'wath']
+
+        function marksRebuildFromAccount(){
+            var key = accountKey()
+
+            if(!key || !marksBase() || !token()) return
+
+            if(importing){
+                setTimeout(marksRebuildFromAccount, 30000)
+                return
+            }
+
+            try{
+                if(String(Lampa.Storage.get('plex_marks_reset', '')) !== key){
+                    MARKS_WIPE.forEach(function(list){
+                        try{ Lampa.Favorite.clear(list) }catch(e){}
+                    })
+
+                    Lampa.Storage.set('plex_marks_reset', key)
+
+                    refreshTopScreens()
+                }
+            }
+            catch(e){ return }
+
+            if(String(Lampa.Storage.get('plex_marks_rebuild', '')) === key) return
+
+            importAll(function(err){
+                if(!err){
+                    try{ Lampa.Storage.set('plex_marks_rebuild', key) }catch(e){}
+                }
+            })
+        }
+
+        marksRebuildFromAccount()
 
         Lampa.Player.listener.follow('start', onPlayerStart)
 
@@ -1491,7 +1538,11 @@
 
                 try{ rev = String(Lampa.Storage.get('plex_sync_rev', '')) }catch(e){}
 
+                // пересборка базы из аккаунта (marksRebuildFromAccount) могла уже
+                // тянуть импорт — второй concurrently не запускаем
                 if(rev !== String(SYNC_REV)){
+                    if(importing) return
+
                     importAll(function(err){
                         // маркер только при успехе: сервер мигнул при обходе —
                         // следующий старт попробует досинхронизацию снова
@@ -1504,7 +1555,7 @@
                 }
                 else{
                     flushOutbox(function(){
-                        if(field('plex_import_start') === 'true') importAll(function(){})
+                        if(field('plex_import_start') === 'true' && !importing) importAll(function(){})
                     })
                 }
             }, 8000)
