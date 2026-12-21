@@ -469,6 +469,24 @@ state.fields.top_ru_titles = 'true'
     sh.onSelect(row)
     assert.strictEqual(state.fields.top_ru_titles, 'false', 'Storage переключён в false')
     setTimeout(() => {}, 200)
+    // перерисованный лист показывает НОВОЕ значение в заголовке строки
+    // (rows — фабрика, а не массив, собранный один раз)
+    const sh2 = calls.selects[calls.selects.length - 1]
+    assert.notStrictEqual(sh2, sh, 'лист перерисован')
+    const row2 = sh2.items.find(i => i.toggle === 'top_ru_titles')
+    assert.ok(row2.title.indexOf('top_no') > -1, 'заголовок тумблера после смены: ' + row2.title)
+
+    // выбор значения (key): «Мин. качество» → 4K → заголовок строки уже «4K»
+    const qrow = sh2.items.find(i => i.key === 'top_min_quality')
+    assert.ok(qrow.title.indexOf('1080p') > -1, 'до выбора: ' + qrow.title)
+    sh2.onSelect(qrow)
+    const pick = calls.selects[calls.selects.length - 1]
+    pick.onSelect({ title: '4K', value: '2160' })
+    assert.strictEqual(state.fields.top_min_quality, '2160', 'значение записано')
+    const sh3 = calls.selects[calls.selects.length - 1]
+    const qrow3 = sh3.items.find(i => i.key === 'top_min_quality')
+    assert.ok(qrow3.title.indexOf('4K') > -1 && qrow3.title.indexOf('1080p') === -1, 'заголовок после выбора: ' + qrow3.title)
+    state.fields.top_min_quality = '1080'
 }
 state.fields.top_ru_titles = 'true'
 console.log('✓ тумблер «Только на русском» переключается (перерисовка с задержкой)')

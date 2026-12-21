@@ -237,7 +237,12 @@
         }
 
         // rows: {title, values, key} | {title, toggle} | {title, go} | {title, variants}
-        function filterSheet(rows, apply){
+        // source — массив или фабрика: после смены значения лист перерисовывается,
+        // и заголовки строк («Мин. качество: 4K») обязаны взяться заново — массив,
+        // собранный один раз, показывал старое значение до переоткрытия листа
+        function filterSheet(source, apply){
+            var rows = typeof source === 'function' ? source() : source
+
             Lampa.Select.show({
                 title: T('filters'),
                 items: rows,
@@ -259,7 +264,7 @@
                                 return { title: v.title, variant: v }
                             }),
                             onBack: function(){
-                                filterSheet(rows, apply)
+                                filterSheet(source, apply)
                             },
                             onSelect: function(chosen){
                                 Lampa.Select.close()
@@ -277,7 +282,7 @@
                         // close ломает контроллер в реальной Lampa — лист не
                         // открывается, тумблер выглядит «нельзя изменить»
                         setTimeout(function(){
-                            filterSheet(rows, apply)
+                            filterSheet(source, apply)
                         }, 120)
 
                         return
@@ -290,13 +295,13 @@
                                 return { title: item.values[k], value: k, selected: k === field(item.key) }
                             }),
                             onBack: function(){
-                                filterSheet(rows, apply)
+                                filterSheet(source, apply)
                             },
                             onSelect: function(chosen){
                                 Lampa.Select.close()
                                 Lampa.Storage.set(item.key, chosen.value)
 
-                                filterSheet(rows, apply)
+                                filterSheet(source, apply)
                             }
                         })
                     }
@@ -571,25 +576,27 @@
             }
 
             comp.onRight = function(){
-                var cur = VARIANTS[lastVariantIndex()]
+                filterSheet(function(){
+                    var cur = VARIANTS[lastVariantIndex()]
 
-                filterSheet([
-                    {
-                        title: T('variants') + ': ' + cur.title,
-                        variants: VARIANTS
-                    },
-                    { title: T('settings_hide_watched') + ': ' + yesNo('top_hide_watched'), toggle: 'top_hide_watched' },
-                    { title: T('settings_trackers_only') + ': ' + yesNo('top_trackers_only'), toggle: 'top_trackers_only' },
-                    { title: T('settings_ru_titles') + ': ' + yesNo('top_ru_titles'), toggle: 'top_ru_titles' },
-                    // фильтры раздач: проверка «только с раздачами» уже ходит
-                    // в /findbatch с этими же параметрами — теперь ими можно
-                    // управлять прямо с этого экрана
-                    { title: T('settings_min_quality') + ': ' + (QUALITY[field('top_min_quality')] || QUALITY.any), values: QUALITY, key: 'top_min_quality' },
-                    { title: T('settings_voice_1') + ': ' + (VOICES[field('top_voice_1')] || VOICES.any), values: VOICES, key: 'top_voice_1' },
-                    { title: T('settings_voice_2') + ': ' + (VOICES[field('top_voice_2')] || VOICES.any), values: VOICES, key: 'top_voice_2' },
-                    { title: T('settings_no_cam') + ': ' + yesNo('top_no_cam'), toggle: 'top_no_cam' },
-                    { title: '↻ ' + T('apply'), go: true }
-                ], function(){
+                    return [
+                        {
+                            title: T('variants') + ': ' + cur.title,
+                            variants: VARIANTS
+                        },
+                        { title: T('settings_hide_watched') + ': ' + yesNo('top_hide_watched'), toggle: 'top_hide_watched' },
+                        { title: T('settings_trackers_only') + ': ' + yesNo('top_trackers_only'), toggle: 'top_trackers_only' },
+                        { title: T('settings_ru_titles') + ': ' + yesNo('top_ru_titles'), toggle: 'top_ru_titles' },
+                        // фильтры раздач: проверка «только с раздачами» уже ходит
+                        // в /findbatch с этими же параметрами — теперь ими можно
+                        // управлять прямо с этого экрана
+                        { title: T('settings_min_quality') + ': ' + (QUALITY[field('top_min_quality')] || QUALITY.any), values: QUALITY, key: 'top_min_quality' },
+                        { title: T('settings_voice_1') + ': ' + (VOICES[field('top_voice_1')] || VOICES.any), values: VOICES, key: 'top_voice_1' },
+                        { title: T('settings_voice_2') + ': ' + (VOICES[field('top_voice_2')] || VOICES.any), values: VOICES, key: 'top_voice_2' },
+                        { title: T('settings_no_cam') + ': ' + yesNo('top_no_cam'), toggle: 'top_no_cam' },
+                        { title: '↻ ' + T('apply'), go: true }
+                    ]
+                }, function(){
                     pushVariant(VARIANTS[lastVariantIndex()]) // пересобрать текущий вариант
                 })
             }
@@ -1157,22 +1164,24 @@
             comp.onRight = function(){
                 var SORTS = { seeds: T('sort_seeds'), top: T('sort_top') }
 
-                filterSheet([
-                    {
-                        title: T('trackers_sort') + ': ' + (SORTS[sort] || SORTS.seeds),
-                        values: SORTS,
-                        key: 'top_trackers_sort'
-                    },
-                    { title: T('settings_min_quality') + ': ' + (QUALITY[field('top_min_quality')] || QUALITY.any), values: QUALITY, key: 'top_min_quality' },
-                    { title: T('settings_voice_1') + ': ' + (VOICES[field('top_voice_1')] || VOICES.any), values: VOICES, key: 'top_voice_1' },
-                    { title: T('settings_voice_2') + ': ' + (VOICES[field('top_voice_2')] || VOICES.any), values: VOICES, key: 'top_voice_2' },
-                    { title: T('settings_hide_watched') + ': ' + yesNo('top_hide_watched'), toggle: 'top_hide_watched' },
-                    { title: T('settings_no_cam') + ': ' + yesNo('top_no_cam'), toggle: 'top_no_cam' },
-                    { title: T('settings_ru_titles') + ': ' + yesNo('top_ru_titles'), toggle: 'top_ru_titles' },
-                    { title: T('settings_hide_series') + ': ' + yesNo('top_hide_series'), toggle: 'top_hide_series' },
-                    { title: T('settings_hide_anime') + ': ' + yesNo('top_hide_anime'), toggle: 'top_hide_anime' },
-                    { title: '↻ ' + T('apply'), go: true }
-                ], function(){
+                filterSheet(function(){
+                    return [
+                        {
+                            title: T('trackers_sort') + ': ' + (SORTS[sort] || SORTS.seeds),
+                            values: SORTS,
+                            key: 'top_trackers_sort'
+                        },
+                        { title: T('settings_min_quality') + ': ' + (QUALITY[field('top_min_quality')] || QUALITY.any), values: QUALITY, key: 'top_min_quality' },
+                        { title: T('settings_voice_1') + ': ' + (VOICES[field('top_voice_1')] || VOICES.any), values: VOICES, key: 'top_voice_1' },
+                        { title: T('settings_voice_2') + ': ' + (VOICES[field('top_voice_2')] || VOICES.any), values: VOICES, key: 'top_voice_2' },
+                        { title: T('settings_hide_watched') + ': ' + yesNo('top_hide_watched'), toggle: 'top_hide_watched' },
+                        { title: T('settings_no_cam') + ': ' + yesNo('top_no_cam'), toggle: 'top_no_cam' },
+                        { title: T('settings_ru_titles') + ': ' + yesNo('top_ru_titles'), toggle: 'top_ru_titles' },
+                        { title: T('settings_hide_series') + ': ' + yesNo('top_hide_series'), toggle: 'top_hide_series' },
+                        { title: T('settings_hide_anime') + ': ' + yesNo('top_hide_anime'), toggle: 'top_hide_anime' },
+                        { title: '↻ ' + T('apply'), go: true }
+                    ]
+                }, function(){
                     Lampa.Storage.set('top_trackers_sort', field('top_trackers_sort') || 'seeds')
 
                     Lampa.Activity.push({
@@ -1709,20 +1718,22 @@
             }
 
             comp.onRight = function(){
-                var TABS = {}
+                filterSheet(function(){
+                    var TABS = {}
 
-                SV_TABS.forEach(function(t){ TABS[t.mode] = t.title })
+                    SV_TABS.forEach(function(t){ TABS[t.mode] = t.title })
 
-                filterSheet([
-                    {
-                        title: T('variants') + ': ' + (TABS[field('top_seasonvar_tab')] || TABS.pop),
-                        values: TABS,
-                        key: 'top_seasonvar_tab'
-                    },
-                    { title: T('sv_mark_menu'), custom: svMarkMenu },
-                    { title: T('settings_hide_watched') + ': ' + yesNo('top_hide_watched'), toggle: 'top_hide_watched' },
-                    { title: '↻ ' + T('apply'), go: true }
-                ], function(){
+                    return [
+                        {
+                            title: T('variants') + ': ' + (TABS[field('top_seasonvar_tab')] || TABS.pop),
+                            values: TABS,
+                            key: 'top_seasonvar_tab'
+                        },
+                        { title: T('sv_mark_menu'), custom: svMarkMenu },
+                        { title: T('settings_hide_watched') + ': ' + yesNo('top_hide_watched'), toggle: 'top_hide_watched' },
+                        { title: '↻ ' + T('apply'), go: true }
+                    ]
+                }, function(){
                     pushSeasonvar()
                 })
             }
