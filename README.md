@@ -228,12 +228,16 @@ https (`https://ru2.0x3654.com/plex`; чистый http с https-страниц�
 
 ## 🚀 t.js — бутстрап
 
-Один короткий URL для чистой установки Lampa: ставит плагины выше (плюс etor
-— разблокировщик торрентов — и tmdb-proxy), один раз применяет кураторский
-блок настроек (version-gated), выбирает ссылку TorrServer пробой, мигрирует
-старые URL плагинов после переименования репозитория и самолечит глюк
-детекции платформы Apple TV. Источник правды — репо user-site; копия здесь —
-зеркало.
+Один короткий URL для чистой установки Lampa: ставит плагины выше (плюс
+tmdb-proxy), на чистой установке применяет кураторский блок настроек, а при
+повышении версии — только адреса и флаги (серверы, парсер, TorrServer, marks):
+выбор человека (фильтры Топа, интерфейс, тумблер ЛГБТ) переживает повышение
+версии. Выбирает ссылку TorrServer пробой, включает торренты сам (без etor),
+мигрирует старые URL плагинов после переименования репозитория и самолечит
+глюк детекции платформы Apple TV. Основной парсер — свой JacRed
+(`jacred.0x3654.com`, таймаут 30 с), запасной — публичный jac.red.
+Источник правды — это репо; копия в user-site (`0x3654.github.io/t.js`) —
+зеркало, синхронизировать при каждой правке CONFIG.
 
 ## 🖥 tracker-top — сервер топов
 
@@ -290,6 +294,7 @@ build → scratch; сломанный парсер валит сборку; non-
 ```bash
 docker run --rm -v "$PWD":/src -w /src node:24-alpine node smoke-top.js
 docker run --rm -v "$PWD":/src -w /src node:24-alpine node smoke-test.js
+docker run --rm -v "$PWD":/src -w /src node:24-alpine node smoke-t.js
 docker run --rm -v "$PWD"/tracker-top:/src -w /src golang:1.27-alpine go test ./...
 # расширение NNM RSS (кнопка на сайте трекера): снимок страницы + стаб API, Chromium и WebKit
 docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.49.0-jammy node dev/e2e-nnm-rss.js
@@ -630,13 +635,17 @@ wiped cache recovers everything on first start.
 ## 🚀 t.js bootstrap
 
 One short URL for a fresh Lampa install: adds the plugins above (plus the
-tmdb-proxy), applies a curated settings block once (version-gated), picks
-the TorrServer link by probing (embedded on Apple TV, the Mac's own
-TorrServer on desktops, the public ru2 server elsewhere), unlocks the
-torrent features natively (no etor cub plugin), migrates old plugin URLs
-after the repository rename and self-heals the Apple TV platform detection
-glitch. Source of truth lives in the user-site repo; the copy here mirrors
-it.
+tmdb-proxy), applies a curated settings block on a fresh install and, on a
+version bump, only the addresses and flags (servers, parser, TorrServer,
+marks) — the owner's own choices (Top filters, interface, the LGBT toggle)
+survive a bump. Picks the TorrServer link by probing (embedded on Apple TV,
+the Mac's own TorrServer on desktops, the public ru2 server elsewhere),
+unlocks the torrent features natively (no etor cub plugin), migrates old
+plugin URLs after the repository rename and self-heals the Apple TV platform
+detection glitch. The primary parser is our own JacRed
+(`jacred.0x3654.com`, 30 s timeout), the public jac.red is the fallback.
+This repo is the source of truth; the copy in the user-site repo
+(`0x3654.github.io/t.js`) mirrors it — sync it on every CONFIG change.
 
 On the clone itself the settings UI carries no foreign sync: the
 «Синхронизация» (CUB account) section and the head profile button are
@@ -692,6 +701,7 @@ Tests run in containers (host stays clean):
 ```bash
 docker run --rm -v "$PWD":/src -w /src node:24-alpine node smoke-top.js
 docker run --rm -v "$PWD":/src -w /src node:24-alpine node smoke-test.js
+docker run --rm -v "$PWD":/src -w /src node:24-alpine node smoke-t.js
 docker run --rm -v "$PWD"/tracker-top:/src -w /src golang:1.27-alpine go test ./...
 # NNM RSS extension (button on the tracker site): page snapshot + API stub, Chromium and WebKit
 docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.49.0-jammy node dev/e2e-nnm-rss.js
