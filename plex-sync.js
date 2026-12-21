@@ -73,6 +73,7 @@
             plex_manual_url_descr:   { ru: 'по умолчанию — наш тоннель (ru2, https — http режется с https-страниц как mixed content); очистите — авто: адрес сервера аккаунта (LAN первым)', en: 'defaults to our ru2 tunnel over https (plain http is blocked as mixed content on https pages); clear it for auto = account server address (LAN first)' },
             plex_token_manual:       { ru: 'Токен X-Plex-Token (вручную)', en: 'X-Plex-Token (manual)' },
             plex_token_manual_descr: { ru: 'запасной способ привязки вместо кода', en: 'fallback linking method instead of the code' },
+            plex_marks_key:         { ru: 'база',                            en: 'marks' },
             plex_scrobble:           { ru: 'Отмечать просмотр в Plex',    en: 'Scrobble watching to Plex' },
             plex_scrobble_descr:     { ru: 'досмотрели в Lampa — отметилось на сервере Plex', en: 'watched in Lampa gets marked on the Plex server' },
             plex_import_start:       { ru: 'Импорт при запуске',          en: 'Import on start' },
@@ -213,8 +214,28 @@
 
         function accountInfo(cb){
             xhr('GET', TV + '/user', tvHeaders(true), function(j){
+                rememberAccount(j)
                 cb((j && j.username) || '')
             }, function(){ cb('') })
+        }
+
+        // ключ человека для базы отметок — его АККАУТ Plex (uuid/id из /user),
+        // не токен: токен выдаётся на устройство/привязку, у двух сеансов
+        // одного аккаунта он разный — с ним каждый сеанс был бы «своим»
+        // человеком со своей базой. uuid/id одинаковы на всех устройствах
+        // аккаунта; username — последний резерв (может содержать «.)» и т.п.,
+        // потому чистим до путь-безопасных символов)
+        function rememberAccount(json){
+            var raw = json && (json.uuid || (json.id !== undefined && json.id !== null ? String(json.id) : '') || json.username) || ''
+            var key = String(raw).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64)
+
+            if(key && key !== accountKey()) Lampa.Storage.set('plex_account', key)
+
+            return key
+        }
+
+        function accountKey(){
+            return String(Lampa.Storage.get('plex_account', '') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64)
         }
 
         //---------- сервер аккаунта
@@ -1084,7 +1105,8 @@
         // обновлённый updated у всех отметок (LWW на сервере теряет смысл)
         var marksApplying = false
 
-        function marksUrl(){
+        // адрес базы из storage (ставит t.js) — общий префикс на всех
+        function marksBase(){
             try{
                 // лампа хранит простые строки сырыми (JSON-парсит только [
                 // и {) — на всякий случай срезаем возможные кавычки.
@@ -1094,8 +1116,24 @@
                 // пропущенный гейт гнал бы пуш на относительный undefined
                 var url = String(Lampa.Storage.field('marks_url') || '').trim().replace(/^\"+|\"+$/g, '')
 
-                return /^(undefined|null)$/i.test(url) ? '' : url
+                url = /^(undefined|null)$/i.test(url) ? '' : url
+
+                return url.replace(/\/+$/, '')
             }catch(e){ return '' }
+        }
+
+        // действующий адрес — префикс + ключ аккаунта Plex: база у каждого
+        // своя. Один общий стор на всех при публичном bootstrap (до 21.12.2026)
+        // смешивал отметки всех, кто грузит t.js, и отдавал их кому угодно.
+        // Без привязанного аккаунта база выключена — синк идёт только у тех,
+        // у кого есть свой Plex
+        function marksUrl(){
+            var base = marksBase()
+            var key  = accountKey()
+
+            if(!base || !key) return ''
+
+            return base + '/' + key + '/'
         }
 
         function marksCardId(card){
@@ -1142,7 +1180,15 @@
 
         function marksPull(){
             var url = marksUrl()
-            if(!url) return
+
+            if(!url){
+                // база задана, аккаунт ещё не известен (привязка без сети,
+                // ручной токен, старая версия не сохранила ключ): спросим
+                // /user один раз за pull — следующий тик синканётся
+                if(marksBase() && token() && !accountKey()) accountInfo(function(){})
+
+                return
+            }
 
             try{
                 var xhr = new XMLHttpRequest()
@@ -1337,6 +1383,10 @@
                 var user = Lampa.Storage.get('plex_user', '')
                 var srv  = Lampa.Storage.get('plex_srv', '')
                 var txt  = token() ? ((user || 'ok') + (srv && srv.name ? ' · ' + srv.name : '')) : '—'
+                // ключ базы отметок (аккаунт Plex): на всех устройствах одного
+                // аккаунта хвост должен совпадать — по нему видно, что база одна
+                var mkey = accountKey()
+                txt += token() && mkey ? ' · ' + T('plex_marks_key') + ' ' + mkey.slice(-6) : ''
                 var imp  = Lampa.Storage.get('plex_imp', '')
 
                 // итог последнего импорта: ф—фильмы, сер—эпизоды, гал—
@@ -1421,6 +1471,7 @@
                     'X-Plex-Token': t
                 }, function(json){
                     saveToken(t)
+                    rememberAccount(json)
                     Lampa.Storage.set('plex_user', (json && json.username) || '')
                     Lampa.Noty.show(T('linked'), { time: 4000 })
                 }, function(){

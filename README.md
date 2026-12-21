@@ -216,9 +216,11 @@ https (`https://ru2.0x3654.com/plex`; чистый http с https-страниц�
 | push | каждая отметка — ручная, из Plex-импорта, от плеера — уезжает дебаунс-пачкой с карточкой и временем |
 | sync-up | при старте локальные отметки, которых нет в базе, доталкиваются сами — база наполняется с первого запуска любого устройства, серверного засева нет |
 | LWW | запись с бóльшим временем побеждает; снятие отметки — tombstone, разъезжается тоже |
+| на аккаунт | база у каждого своя: ключ — **аккаунт Plex** (uuid/id из `/user`, одинаков на всех устройствах аккаунта — токен не годится, он на каждую привязку свой), плагин дописывает его к адресу из t.js → `/m/<secret>/<ключ>/`; без привязанного Plex синк выключен. До 21.12.2026 стор был один на всех — для публичного bootstrap это смешивало отметки всех, кто его грузит |
 
-Хранилище — JSON-файл с атомарной заменой (SQL на личные объёмы не
-окупается), доступ по секретному пути, CORS для браузерного клиента.
+Хранилище — JSON-файл на аккаунт с атомарной заменой (SQL на личные объёмы
+не окупается), доступ по секретному пути + ключу, CORS для браузерного
+клиента.
 Сборка и тесты в CI → `ghcr.io/0x3654/marks`; публичный инстанс —
 `https://marks.0x3654.com`.
 
@@ -625,10 +627,11 @@ device just mirrors it.
 | push | every mark — manual toggles, Plex imports, the player — leaves in a debounced batch with the card and a timestamp |
 | sync-up | on boot, local marks missing from the base backfill it — the base fills itself from the first start of any device, no server-side seeding |
 | LWW | the newer timestamp wins; unmarking is a tombstone and travels too |
+| per account | everyone gets their own store keyed by the **Plex account** (`uuid`/`id` from `/user`, the same on every device of that account — the token will not do, it is issued per linking); the plugin appends it to the address from t.js → `/m/<secret>/<key>/`; without a linked Plex the sync is off. Until 2026-12-21 the store was shared by everyone — with a public bootstrap that mixed the marks of all its users |
 
-The store is a JSON file with atomic renames (SQL does not pay off at
-personal scale), reached over a secret URL path, CORS-open for the
-browser client. Build and tests in CI → `ghcr.io/0x3654/marks`; the
+The store is a per-account JSON file with atomic renames (SQL does not
+pay off at personal scale), reached over a secret URL path plus the
+account key, CORS-open for the browser client. Build and tests in CI → `ghcr.io/0x3654/marks`; the
 public instance serves `https://marks.0x3654.com`. A fresh device or a
 wiped cache recovers everything on first start.
 

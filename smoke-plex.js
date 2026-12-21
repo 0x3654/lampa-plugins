@@ -527,12 +527,26 @@ const marksTest = (async () => {
 
     state.fields.marks_url = 'https://marks.0x3654.com/m/secret/'
 
+    // адрес задан, но аккаунт Plex не известен — база всё равно молчит:
+    // общий стор на всех был ошибкой публичного сервиса, база — на аккаунт.
+    // (выше привязка уже запомнила ключ из /user — стираем, как на устройстве
+    // со старой версией плагина)
+    delete state.storage.plex_account
+    sandbox.Lampa.Favorite.toggle('viewed', { id: 777000, title: 'Без аккаунта', release_date: '2026-01-01' })
+    await new Promise(r => setTimeout(r, 3600))
+    assert.ok(calls.xhr.filter(x => (x.url || '').includes('marks')).length === 0,
+        'без ключа аккаунта (plex_account) база молчит')
+
+    // ключ аккаунта (uuid/id из /user) — STORE на аккаунт: /m/<secret>/<key>/
+    state.storage.plex_account = 'acct-1234'
+
     // ручная отметка через toggle (путь контекстного меню)
     sandbox.Lampa.Favorite.toggle('viewed', { id: 969681, title: 'Паук', release_date: '2026-01-01' })
     await new Promise(r => setTimeout(r, 3600))
 
     const posts = calls.xhr.filter(x => (x.url || '').includes('marks') && x.method === 'POST')
     assert.ok(posts.length === 1, `отметка ушла в базу одним POST (${posts.length})`)
+    assert.strictEqual(posts[0].url, 'https://marks.0x3654.com/m/secret/acct-1234/', 'адрес = префикс + ключ аккаунта Plex')
     const sent = JSON.parse(posts[0].body)
     assert.ok(sent[0].card_id === 'movie:969681' && sent[0].list === 'viewed' && !sent[0].deleted,
         'card_id/список верные, не tombstone')
@@ -576,6 +590,36 @@ const marksTest = (async () => {
     }
     assert.ok(pushed444, 'ручная отметка после вливания пушится как раньше')
 
+    // --- 12c. ключ аккаунта подтягивается сам: токен есть, ключа нет (старая
+    // версия плагина / привязка без сети) — pull спрашивает /user и запоминает
+    // uuid аккаунта (id — резерв, username — последний); следующий pull уже идёт
+    // в стор аккаунта
+    delete state.storage.plex_account
+    state.xhrRoutes.length = 0
+    route((url, method) => url.includes('/api/v2/user') && !url.includes('/pins'), { status: 200, json: { id: 424242, username: 'userx', uuid: 'uuid-9876-abc' } })
+    const getsBefore = calls.xhr.filter(x => (x.url || '').includes('marks') && x.method === 'GET').length
+    Object.values(state.intervals).forEach(fn => fn()) // pull без ключа: только /user
+    assert.strictEqual(state.storage.plex_account, 'uuid-9876-abc', 'ключ = uuid аккаунта из /user')
+    assert.strictEqual(calls.xhr.filter(x => (x.url || '').includes('marks') && x.method === 'GET').length, getsBefore, 'без ключа в базу не ходили')
+    Object.values(state.intervals).forEach(fn => fn()) // следующий pull — в стор аккаунта
+    const acctGet = calls.xhr.filter(x => (x.url || '').includes('marks') && x.method === 'GET')
+    assert.strictEqual(acctGet[acctGet.length - 1].url, 'https://marks.0x3654.com/m/secret/uuid-9876-abc/', 'pull идёт в /m/<secret>/<uuid>/')
+    // id — резерв без uuid; username — чистится до путь-безопасных символов
+    // (FakeXHR берёт ПЕРВЫЙ подходящий маршрут — перед каждым /user чистим)
+    state.xhrRoutes.length = 0
+    route((url) => url.includes('/api/v2/user') && !url.includes('/pins'), { status: 200, json: { id: 7, username: 'vasya.p' } })
+    delete state.storage.plex_account
+    Object.values(state.intervals).forEach(fn => fn())
+    assert.strictEqual(state.storage.plex_account, '7', 'без uuid ключ = id аккаунта')
+    state.xhrRoutes.length = 0
+    route((url) => url.includes('/api/v2/user') && !url.includes('/pins'), { status: 200, json: { username: 'vasya.p' } })
+    delete state.storage.plex_account
+    Object.values(state.intervals).forEach(fn => fn())
+    assert.strictEqual(state.storage.plex_account, 'vasyap', 'без uuid и id — username без точек')
+    state.storage.plex_account = 'acct-1234'
+    state.xhrRoutes.length = 0
+
+    console.log('✓ marks: база — на аккаунт Plex (/m/<secret>/<ключ>/): без ключа молчит, ключ = uuid/id из /user, подтягивается сам')
     console.log('✓ marks: ручная отметка → POST movie:<id>, снятие → tombstone (дебаунс одной пачкой); вливание базы — без эха')
 })()
 
